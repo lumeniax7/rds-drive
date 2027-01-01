@@ -1,21 +1,25 @@
 # RDS-DRIVE v4
 
-Application RDS indépendante. Source documentaire autorisée : le dossier Google Drive configuré dans `apps-script/Code.gs`.
+Application RDS indépendante, avec Google Drive comme source documentaire. Les originaux ne sont jamais modifiés.
 
-## État
-- Worker Cloudflare `rds-drive`, D1 `rds-drive` en juridiction UE.
-- Recherche hybride FTS5 + embeddings Workers AI (bge-m3), assistant avec historique et citations contrôlées.
-- Gestion relationnelle des contacts, clients, prospects, projets, tâches et événements ; calendrier et rapports.
-- Indexation Drive via Apps Script ; les originaux ne sont pas modifiés.
-- Tests automatisés : 8/8 réussis en local.
+## Fonctions v4
+- Indexation incrémentale du dossier Drive et sous-dossiers, exclusion explicite.
+- Recherche hybride plein texte FTS5 + embeddings Workers AI, fusion des rangs et citations contrôlées.
+- Historique des conversations.
+- Fiches Contacts, Clients, Prospects, Projets, Tâches, Événements, Publications, Créations et Mémoire, avec relations parent/enfant.
+- Calendrier, tableau de bord, journal et rapports exportables en CSV.
+- Interface responsive mobile/ordinateur.
 
 ## Déploiement
-`npm install && npm test`
-`npm run migrate`
-`npm run deploy`
+Cloudflare Worker `rds-drive`, D1 `rds-drive` (juridiction UE), bindings `DB` et `AI`. Secrets requis : `ADMIN_PASSWORD` et `INGEST_KEY` (12 caractères minimum).
 
-Cloudflare : bindings D1 (`DB`) et Workers AI (`AI`), secrets `ADMIN_PASSWORD` et `INGEST_KEY`.
-Apps Script : activer Drive API v3 ; propriétés `SITE_URL` et `INGEST_KEY` ; installer `apps-script/Code.gs`, puis exécuter `indexer`.
+```sh
+npm install
+npm test
+npm run migrate
+npm run deploy
+```
 
-## Limites vérifiées
-Les conversions et OCR PDF/images/Office n'ont pas été validés sur le Drive réel. La recherche vectorielle parcourt au plus 3000 segments dans le Worker ; risque de dépassement CPU. Les modules restent des fiches CRUD simples. L'app n'est pas encore certifiée production complète.
+Apps Script : activer Drive API v3, installer `apps-script/Code.gs`, définir les propriétés `SITE_URL` et `INGEST_KEY`, puis exécuter `indexer`.
+
+Voir `RAPPORT.md` et `RESULTATS_TESTS.txt` pour les validations et limites connues.
