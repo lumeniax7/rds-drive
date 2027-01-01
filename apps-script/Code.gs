@@ -4,14 +4,13 @@ const ROOT = '1KCqdSkr5e90JcsroxHB2cXRMQqkMDztK';
 const EXCLUS = ['11ixjqBZb12AZuSSP8ZnaU55gdSqQiLdp']; // ID des dossiers et fichiers jamais indexés (Doc perso)
 const MAX_OCTETS = 30 * 1024 * 1024;
 
-// Parcours reprenable : l'état est conservé entre deux exécutions.
 function indexer() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;
   const debut = Date.now(), p = PropertiesService.getScriptProperties();
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'indexer').forEach(t => ScriptApp.deleteTrigger(t));
   const secours = ScriptApp.newTrigger('indexer').timeBased().after(420000).create();
-  const etat = lireEtat(p) || { run: Utilities.getUuid(), file: [[ROOT, '']], erreurs: 0 };
+  const etat = lireEtat(p) || { run: Utilities.getUuid(), file: [[ROOT, '']], erreurs: 0, total: 0 };
   let fini = false;
   try {
     while (etat.file.length && Date.now() - debut < 240000) {
@@ -21,7 +20,8 @@ function indexer() {
       sauverEtat(p, etat);
     }
     if (!etat.file.length) {
-      if (!etat.erreurs) appeler('/prune', { run: etat.run, complete: true });
+      effacerEtat(p);
+      if (!etat.erreurs) appeler('/prune', { run: etat.run, complete: true, count: etat.total });
       effacerEtat(p);
       fini = true;
     }
@@ -33,10 +33,11 @@ function indexer() {
 }
 
 function dossier(etat, d, chemin, debut) {
+  if (d.isTrashed()) throw new Error('dossier à la corbeille');
   const liste = [], it = d.getFiles();
   while (it.hasNext()) {
     const f = it.next();
-    if (!EXCLUS.includes(f.getId())) liste.push(f);
+    if (!EXCLUS.includes(f.getId()) && !f.isTrashed()) liste.push(f);
   }
   const version = f => [f.getLastUpdated().getTime(), chemin, f.getName()].join('|');
   for (let i = 0; i < liste.length; i += 50) {
@@ -54,25 +55,26 @@ function dossier(etat, d, chemin, debut) {
     if (!EXCLUS.includes(s.getId())) enfants.push([s.getId(), chemin + '/' + s.getName()]);
   }
   etat.file.push(...enfants);
+  etat.total += liste.length;
   return true;
 }
 
 function traiter(etat, f, chemin, v) {
   const p = PropertiesService.getScriptProperties(), id = f.getId();
   const doc = { run: etat.run, id: id, title: f.getName(), path: chemin, text: '', v: v };
-  if (p.getProperty('EN_COURS') === id) doc.status = 'échec : traitement trop long';
-  else if (f.getSize() > MAX_OCTETS) doc.status = 'trop volumineux';
+  const echec = motif => { doc.fail = true; doc.status = motif; etat.erreurs++; };
+  if (p.getProperty('EN_COURS') === id) echec('traitement trop long');
+  else if (f.getSize() > MAX_OCTETS) echec('trop volumineux');
   else {
     p.setProperty('EN_COURS', id);
     try {
       const texte = extraire(f);
       if (texte === null) doc.status = 'format non pris en charge';
+      else if (!texte.trim() && !f.getMimeType().startsWith('text/')) echec('aucun texte extrait');
       else { doc.text = texte.slice(0, 600000); doc.truncated = texte.length > 600000; doc.status = 'sans texte'; }
     } catch (e) {
       console.log('Extraction : ' + f.getName() + ' : ' + e.message);
-      etat.erreurs++;
-      p.deleteProperty('EN_COURS');
-      return; // Préserve l'ancien contenu indexé et retente au prochain passage.
+      echec("erreur d'extraction");
     }
   }
   try { appeler('/ingest', doc); }
@@ -107,7 +109,6 @@ function lireDoc(id) {
   voir(DocumentApp.openById(id).getTabs());
   return out.join('\n').trim();
 }
-
 function lireSlides(id) {
   const out = [];
   const voir = e => {
@@ -127,14 +128,12 @@ function lireSlides(id) {
   });
   return out.join('\n').trim();
 }
-
 function lireSheets(id) {
   return SpreadsheetApp.openById(id).getSheets().map(s => {
     const lignes = s.getDataRange().getDisplayValues().filter(l => l.some(String));
     return lignes.length ? '# ' + s.getName() + '\n' + lignes.map(l => l.join(' | ')).join('\n') : '';
   }).join('\n').trim();
 }
-
 function appeler(route, corps) {
   const p = PropertiesService.getScriptProperties();
   const r = JSON.parse(UrlFetchApp.fetch(p.getProperty('SITE_URL').replace(/\/$/, '') + route, {
@@ -145,13 +144,15 @@ function appeler(route, corps) {
   if (r.error) throw new Error(r.error);
   return r;
 }
-
 function reindexer() {
-  effacerEtat(PropertiesService.getScriptProperties());
-  console.log('Pour tout réextraire : exécuter UPDATE docs SET v=NULL sur D1, puis indexer.');
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error('Indexation en cours, réessayez.');
+  try {
+    appeler('/reindex', {});
+    effacerEtat(PropertiesService.getScriptProperties());
+  } finally { lock.releaseLock(); }
   indexer();
 }
-
 function lireEtat(p) {
   let s = '';
   for (let i = 0; p.getProperty('ETAT_' + i) !== null; i++) s += p.getProperty('ETAT_' + i);
