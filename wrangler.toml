@@ -1,0 +1,12 @@
+name = "rds-drive"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rds-drive"
+database_id = "edc3be5f-19c9-4b5d-bcc2-ce78151421d3"
+migrations_dir = "migrations"
