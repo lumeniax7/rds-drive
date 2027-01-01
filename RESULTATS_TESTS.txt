@@ -1,0 +1,18 @@
+## npm test (Node 22)
+ok 1 - ingestion et statut réel
+ok 2 - détection des changements
+ok 3 - purge : partielle refusée, totale confirmée deux fois
+ok 4 - CSRF, session, déconnexion, limite
+ok 5 - échec d'extraction : contenu conservé, inventaire vérifié
+ok 6 - hybride, citations, historique, relations, rapports
+ok 7 - routage des conversions (services Google simulés)
+ok 8 - erreur d'extraction signalée, jamais un contenu vide
+# tests 8
+# pass 8
+# fail 0
+## Node 24
+ℹ tests 8
+ℹ pass 8
+ℹ fail 0
+## Interface (Chromium, 375 px, API simulée)
+UI mobile: aucune erreur
