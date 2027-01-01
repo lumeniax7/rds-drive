@@ -7,7 +7,8 @@ const stmt = (q, b = []) => ({ bind: (...x) => stmt(q, x), run: async () => sql.
   first: async () => sql.prepare(q).get(...b) ?? null, all: async () => ({ results: sql.prepare(q).all(...b) }) });
 const env = { ADMIN_PASSWORD: "motdepasse-test-123", INGEST_KEY: "cle-ingestion-test-123",
   DB: { prepare: stmt, batch: async l => { for (const s of l) await s.run(); } },
-  AI: { run: async () => { throw new Error("hors ligne"); } } };
+  AI: { run: async (m, a) => { if (!ai) throw new Error("hors ligne"); return a.text ? { data: a.text.map(t => /gingembre|digestion|estomac/.test(t) ? [1, 0] : [0, 1]) } : { response: reply }; } } };
+let ai = false, reply = "Oui [1]";
 console.error = () => {};
 let cookie = "";
 const call = async (path, body, h = {}) => {
@@ -30,10 +31,10 @@ test("détection des changements", async () => {
 });
 test("purge : partielle refusée, totale confirmée deux fois", async () => {
   assert.equal((await bot("/prune", { run: "r2" })).s, 409);
-  assert.equal((await bot("/prune", { run: "r2", complete: true })).d.pending, 2);
-  assert.equal((await bot("/prune", { run: "r2", complete: true })).d.removed, 0);
+  assert.equal((await bot("/prune", { run: "r2", complete: true, count: 0 })).d.pending, 2);
+  assert.equal((await bot("/prune", { run: "r2", complete: true, count: 0 })).d.removed, 0);
   assert.equal(count(), 2);
-  assert.equal((await bot("/prune", { run: "r3", complete: true })).d.removed, 2);
+  assert.equal((await bot("/prune", { run: "r3", complete: true, count: 0 })).d.removed, 2);
   assert.equal(count(), 0);
 });
 test("CSRF, session, déconnexion, limite", async () => {
@@ -52,4 +53,35 @@ test("CSRF, session, déconnexion, limite", async () => {
   assert.equal((await call("/library", {})).s, 401);
   for (let i = 0; i < 5; i++) await call("/login", { password: "x" });
   assert.equal((await call("/login", pw)).s, 429);
+});
+test("échec d'extraction : contenu conservé, inventaire vérifié", async () => {
+  await doc("k", "r5");
+  const r = await bot("/ingest", { id: "k", run: "r6", title: "k", path: "/t", text: "", fail: true });
+  assert.match(r.d.status, /conservée/);
+  assert.equal(sql.prepare("SELECT COUNT(*) n FROM chunks WHERE doc_id='k'").get().n, 1);
+  assert.equal((await bot("/prune", { run: "r6", complete: true, count: 9 })).s, 409);
+  await bot("/reindex", {});
+  assert.deepEqual((await bot("/seen", { run: "r7", files: [{ id: "k", v: "1" }] })).d.need, ["k"]);
+});
+test("hybride, citations, historique, relations, rapports", async () => {
+  sql.exec("DELETE FROM limits"); ai = true;
+  cookie = (await call("/login", { password: env.ADMIN_PASSWORD })).r.headers.get("set-cookie").split(";")[0];
+  await doc("h", "r8");
+  const a = (await call("/ask", { q: "estomac" })).d;
+  assert.equal(a.mode, "hybride"); assert.equal(a.sources[0].title, "h");
+  reply = "Invention [9]";
+  const b = (await call("/ask", { q: "et ensuite", conv: a.conv })).d;
+  assert.match(b.answer, /écartée/); assert.equal(b.conv, a.conv);
+  assert.equal((await call("/conv/get", { id: a.conv })).d.items.length, 4);
+  await call("/conv/delete", { id: a.conv });
+  assert.ok(!(await call("/conv/list", {})).d.items.some(x => x.id === a.conv));
+  const save = x => call("/items/save", x), id = async type => (await call("/items/list", { type })).d.items[0].id;
+  await save({ type: "client", title: "C" }); const c = await id("client");
+  assert.equal((await save({ type: "tache", title: "T", parent: c })).s, 400);
+  await save({ type: "projet", title: "P", parent: c });
+  assert.equal((await call("/items/delete", { type: "client", id: c })).s, 409);
+  await save({ type: "tache", title: "T", date: "2020-01-05", parent: await id("projet") });
+  assert.equal((await call("/calendar", { month: "2020-01" })).d.items.length, 1);
+  const rep = (await call("/report", {})).d;
+  assert.equal(rep.late.length, 1); assert.equal(rep.clients[0].n, 1);
 });
