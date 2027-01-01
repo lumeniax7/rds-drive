@@ -11,8 +11,8 @@ const sha = async s => [...new Uint8Array(await crypto.subtle.digest("SHA-256", 
 const log = (db, e) => db.prepare("INSERT INTO journal VALUES (?,?)").bind(Date.now(), e).run();
 async function limited(db, k, max, ms) {
   const now = Date.now();
-  const r = await db.prepare("INSERT INTO limits VALUES (?1,1,?2) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN reset<?3 THEN 1 ELSE n+1 END, reset=CASE WHEN reset<?3 THEN ?2 ELSE reset END RETURNING n")
-    .bind(k, now + ms, now).first();
+  const r = await db.prepare("INSERT INTO limits VALUES (?,1,?) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN reset<? THEN 1 ELSE n+1 END, reset=CASE WHEN reset<? THEN ? ELSE reset END RETURNING n")
+    .bind(k, now + ms, now, now, now + ms).first();
   return r.n > max;
 }
 const STOP = new Set("les des une est que qui quoi quel quelle pour dans sur avec comment aux mon mes ses son par plus sont cette pas faire".split(" "));
