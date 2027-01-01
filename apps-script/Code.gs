@@ -70,8 +70,9 @@ function traiter(etat, f, chemin, v) {
       else { doc.text = texte.slice(0, 600000); doc.truncated = texte.length > 600000; doc.status = 'sans texte'; }
     } catch (e) {
       console.log('Extraction : ' + f.getName() + ' : ' + e.message);
-      doc.status = "erreur d'extraction";
-      delete doc.v;
+      etat.erreurs++;
+      p.deleteProperty('EN_COURS');
+      return; // Préserve l'ancien contenu indexé et retente au prochain passage.
     }
   }
   try { appeler('/ingest', doc); }
