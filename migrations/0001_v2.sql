@@ -1,0 +1,4 @@
+CREATE VIRTUAL TABLE IF NOT EXISTS chunks USING fts5(doc_id UNINDEXED,title,path UNINDEXED,body,tokenize='unicode61 remove_diacritics 2');
+CREATE TABLE IF NOT EXISTS docs (id TEXT PRIMARY KEY,title TEXT,path TEXT,status TEXT,updated INTEGER);
+CREATE TABLE IF NOT EXISTS limits (k TEXT PRIMARY KEY,n INTEGER,reset INTEGER);
+CREATE TABLE IF NOT EXISTS journal (at INTEGER,event TEXT);
